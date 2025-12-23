@@ -1,7 +1,24 @@
 import 'package:flutter/material.dart';
+import 'package:seer_integration/utils/error_handler.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
 
-void main() {
-  runApp(const MyApp());
+Future<void> main() async {
+  await SentryFlutter.init((options) {
+    options.dsn =
+        'https://274377268dd64bbf092c753be6b7f129@o4510538598907904.ingest.us.sentry.io/4510583750787072';
+    // Set tracesSampleRate to 1.0 to capture 100% of transactions for tracing.
+    // We recommend adjusting this value in production.
+    options.tracesSampleRate = 1.0;
+    // The sampling rate for profiling is relative to tracesSampleRate
+    // Setting to 1.0 will profile 100% of sampled transactions:
+    options.profilesSampleRate = 1.0;
+    options.debug = const bool.fromEnvironment(
+      'SENTRY_DEBUG',
+      defaultValue: true,
+    );
+  }, appRunner: () => runApp(SentryWidget(child: const MyApp())));
+  // TODO: Remove this line after sending the first sample event to sentry.
+  await Sentry.captureException(Exception('This is a sample exception.'));
 }
 
 class MyApp extends StatelessWidget {
@@ -67,6 +84,34 @@ class _MyHomePageState extends State<MyHomePage> {
     });
   }
 
+  /// Trigger a test error to verify Sentry integration
+  Future<void> _triggerTestError() async {
+    try {
+      // This will throw an exception that Sentry will capture
+      throw Exception('Test error: This is repeated Sentry error!');
+    } catch (error, stackTrace) {
+      // Report the error to Sentry
+      await ErrorHandler.reportError(
+        error,
+        stackTrace,
+        context: {'action': 'fata_error', 'counter_value': _counter},
+      );
+
+      // Show a snackbar to confirm the error was triggered
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Test error sent to Sentry! Check your Sentry dashboard.',
+            ),
+            backgroundColor: Colors.green,
+            duration: Duration(seconds: 3),
+          ),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     // This method is rerun every time setState is called, for instance as done
@@ -104,6 +149,19 @@ class _MyHomePageState extends State<MyHomePage> {
           // wireframe for each widget.
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
+            ElevatedButton.icon(
+              onPressed: _triggerTestError,
+              icon: const Icon(Icons.bug_report),
+              label: const Text('Trigger Test Error'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 12,
+                ),
+              ),
+            ),
             const Text('You have pushed the button this many times:'),
             Text(
               '$_counter',
